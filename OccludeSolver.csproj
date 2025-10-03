@@ -1,0 +1,44 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="2.0.0-rc.1.25451.107" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="HorrorSolitaire">
+      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\HorrorSolitaire.dll</HintPath>
+    </Reference>
+    <Reference Include="Reunion">
+      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\Reunion.dll</HintPath>
+    </Reference>
+    <Reference Include="Save">
+      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\Save.dll</HintPath>
+    </Reference>
+    <Reference Include="Sirenix.Serialization">
+      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\Sirenix.Serialization.dll</HintPath>
+    </Reference>
+    <Reference Include="Sirenix.Serialization.Config">
+      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\Sirenix.Serialization.Config.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EditorConfigFiles Remove="E:\Users\andrewsav\Documents\GitHub\OccludeSolver\.editorconfig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="E:\Users\andrewsav\Documents\GitHub\OccludeSolver\.editorconfig" />
+  </ItemGroup>
+
+</Project>
