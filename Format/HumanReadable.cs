@@ -1,28 +1,51 @@
-﻿using System.Text.RegularExpressions;
+﻿using OccludeSolver.Engine;
+using System.Text.RegularExpressions;
 
-namespace OccludeSolver;
+namespace OccludeSolver.Format;
 
-internal static partial class HumanReadableFormat
+internal static partial class HumanReadable
 {
     // This is parsing of our "human-readable" format into game state object
     // See an example of the format at the top of SaveReader.cs
-    internal static (byte[] state, bool story, int[]? targets) ParseState(string state)
+    internal static (byte[] state, bool story, int[]? targets, DynamicRitualHistory history) ParseState(string state)
     {
         byte[] result = new byte[52];
         bool story = false;
 
         string cardRegex = "(?:a|2|3|4|5|6|7|8|9|10|j|q|k)(?:h|d|s|c)";
-        Regex tableauRegex = new($@"Column (?<column>\d): (?:(?<c1>{cardRegex})(?<more>, (?<c2>{cardRegex}))*)?");
-        Regex foundationRegex = new($@"Foundation \w+; High: (?<high>{cardRegex}), Low: (?<low>{cardRegex}), Final: (?<final>{cardRegex})?");
-        Regex purgatoryRegex = new($"Purgatory: (?<c1>{cardRegex})?(?<second>,(?<c2>{cardRegex})?)?");
-        Regex targetsRegex = new($"Targets: (?:(?<c1>{cardRegex})(?<more>, (?<c2>{cardRegex})){{0,3}})?");
+        Regex tableauRegex = new($@"^Column (?<column>\d): *(?:(?<c1>{cardRegex})(?:, *(?<c2>{cardRegex}))*)? *$");
+        Regex foundationRegex = new($@"^Foundation \w+; High: (?<high>{cardRegex}), Low: (?<low>{cardRegex}), Final: *(?<final>{cardRegex})? *$");
+        Regex purgatoryRegex = new($"^Purgatory: *(?<c1>{cardRegex})?(?<second>, *(?<c2>{cardRegex})?)? *$");
+        Regex targetsRegex = new($"^Targets: *(?:(?<c1>{cardRegex})(?:, *(?<c2>{cardRegex})){{0,3}})? *$");
 
 
         string[] lines = SplitLinesRegex().Split(state);
         int[]? targets = null;
+        DynamicRitualHistory history = default;
         foreach (string line in lines)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
+            if (line.StartsWith("Ritual:", StringComparison.OrdinalIgnoreCase))
+            {
+                history = history with { Ritual = DynamicRitualHistory.ParseRitual(line["Ritual:".Length..]) };
+                continue;
+            }
+            if (line.StartsWith("Next suit:", StringComparison.OrdinalIgnoreCase))
+            {
+                history = history with { NextSuit = DynamicRitualHistory.ParseSuit(line["Next suit:".Length..]) };
+                continue;
+            }
+            if (line.StartsWith("Purgatory used:", StringComparison.OrdinalIgnoreCase))
+            {
+                bool used = line["Purgatory used:".Length..].Trim().ToLowerInvariant() switch
+                {
+                    "yes" or "true" => true,
+                    "no" or "false" => false,
+                    _ => throw new ArgumentException("Purgatory used must be yes or no."),
+                };
+                history = history with { PurgatoryUsed = used };
+                continue;
+            }
 
             Match tableauMatch = tableauRegex.Match(line);
             Match foundationMatch = foundationRegex.Match(line);
@@ -95,7 +118,7 @@ internal static partial class HumanReadableFormat
                 
                 if (targetsMatch.Groups["c1"].Success)
                 {
-                    int card = Formatting.CardStringToNum(targetsMatch .Groups["c1"].Value);
+                    int card = Formatting.CardStringToNum(targetsMatch.Groups["c1"].Value);
                     int suit = card / 13;
                     int rank = card % 13;
                     targets[suit] = rank;
@@ -126,7 +149,7 @@ internal static partial class HumanReadableFormat
             }
         }
 
-        return (result, story, targets);
+        return (result, story, targets, history);
     }
 
     [GeneratedRegex(@"\r\n|\n|\r")]

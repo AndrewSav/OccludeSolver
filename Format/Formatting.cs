@@ -1,11 +1,13 @@
-﻿namespace OccludeSolver;
+﻿using OccludeSolver.Engine;
+
+namespace OccludeSolver.Format;
 
 internal static class Formatting
 {
     internal static readonly string[] SuitNames = ["Clubs", "Diamonds", "Hearts", "Spades"];
-    internal static readonly string[] SuitAbbreviations = ["c","d","h","s"];
-    internal static readonly string[] RankNames = ["Ace","2","3","4","5","6","7","8","9","10","Jack","Queen","King"];
-    internal static readonly string[] RankAbbreviations = ["a", "2", "3", "4", "5", "6", "7", "8", "9", "10", "j", "q", "k"];
+    private static readonly string[] SuitAbbreviations = ["c","d","h","s"];
+    private static readonly string[] RankNames = ["Ace","2","3","4","5","6","7","8","9","10","Jack","Queen","King"];
+    private static readonly string[] RankAbbreviations = ["a", "2", "3", "4", "5", "6", "7", "8", "9", "10", "j", "q", "k"];
 
     // 0=>AC ... 51=>KS
     internal static string CardNumToString(int card)
@@ -13,6 +15,15 @@ internal static class Formatting
         int suit = card / 13;
         int rank = card % 13;
         return $"{RankAbbreviations[rank]}{SuitAbbreviations[suit]}";
+    }
+
+    // Per-suit target ranks (-1 = no target for that suit) => "qc, jd, 6h, 9s"
+    internal static string FormatTargets(int[] targets)
+    {
+        return string.Join(", ", targets
+            .Select((rank, suit) => (rank, suit))
+            .Where(t => t.rank != -1)
+            .Select(t => $"{RankAbbreviations[t.rank]}{SuitAbbreviations[t.suit]}"));
     }
 
     // AC=>0 ... KS=>51

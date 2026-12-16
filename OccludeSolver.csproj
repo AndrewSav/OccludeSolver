@@ -2,34 +2,46 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SteamBase>D:\Steam</SteamBase>
+    <OccludeManagedPath>$(SteamBase)\steamapps\common\Occlude\Occlude_Data\Managed</OccludeManagedPath>
+    <!-- Reshuffle is an embarrassingly-parallel, allocation-heavy batch workload.
+         Workstation GC serializes all worker threads on stop-the-world gen0/gen1
+         collections (~20% CPU on 16 cores); Server GC gives per-core heaps and
+         parallel collection. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="System.CommandLine" Version="2.0.0-rc.1.25451.107" />
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="OccludeSolver.DynamicRituals" />
   </ItemGroup>
 
   <ItemGroup>
     <Reference Include="HorrorSolitaire">
-      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\HorrorSolitaire.dll</HintPath>
+      <HintPath>$(OccludeManagedPath)\HorrorSolitaire.dll</HintPath>
     </Reference>
     <Reference Include="Reunion">
-      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\Reunion.dll</HintPath>
+      <HintPath>$(OccludeManagedPath)\Reunion.dll</HintPath>
     </Reference>
     <Reference Include="Save">
-      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\Save.dll</HintPath>
+      <HintPath>$(OccludeManagedPath)\Save.dll</HintPath>
     </Reference>
     <Reference Include="Sirenix.Serialization">
-      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\Sirenix.Serialization.dll</HintPath>
+      <HintPath>$(OccludeManagedPath)\Sirenix.Serialization.dll</HintPath>
     </Reference>
     <Reference Include="Sirenix.Serialization.Config">
-      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\Sirenix.Serialization.Config.dll</HintPath>
+      <HintPath>$(OccludeManagedPath)\Sirenix.Serialization.Config.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
-      <HintPath>D:\Steam\steamapps\common\Occlude\Occlude_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <HintPath>$(OccludeManagedPath)\UnityEngine.CoreModule.dll</HintPath>
     </Reference>
   </ItemGroup>
 

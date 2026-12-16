@@ -1,143 +1,81 @@
-﻿namespace OccludeSolver;
+﻿using OccludeSolver.Commands;
+using OccludeSolver.Util;
 
-internal class Program
+namespace OccludeSolver;
+
+internal static class Program
 {
-
-    static void Main(string[] args)
+    static int Main(string[] args)
     {
         try
         {
-            CommandLine.Parameters? result = CommandLine.Parse(args);
-            if (result == null) return;
-            Console.WriteLine($">Using path: {result.Path}");
-            Console.WriteLine($">Timeout: {result.Timeout}");
-            if (result.Solve)
+            CommandLine.Parameters? commandLineParameters = CommandLine.Parse(args, out int exitCode);
+            if (commandLineParameters == null) return exitCode;
+            foreach (string defaultUsed in commandLineParameters.DefaultsUsed)
             {
-                Solve(result.Path, result.Timeout, result.Targets);
+                Console.WriteLine($">Default {defaultUsed}");
             }
-            else
+            if (commandLineParameters.Timeout.HasValue && !WasDefault(commandLineParameters, "--timeout"))
             {
-                Hint(result.Path, result.Timeout, result.Targets);
+                Console.WriteLine($">Timeout: {commandLineParameters.Timeout.Value}");
             }
+
+            if (commandLineParameters is { RunMode: CommandLine.RunModeEnum.Solve, Seed: not null })
+            {
+                Console.WriteLine($">Using seed: {commandLineParameters.Seed.Value}");
+            }
+            else if (commandLineParameters is { RunMode: CommandLine.RunModeEnum.CheckSequence, Seed: not null })
+            {
+                Console.WriteLine($">Using start: {commandLineParameters.Seed.Value}");
+            }
+
+            switch (commandLineParameters.RunMode)
+            {
+                case CommandLine.RunModeEnum.Solve:
+                    SolveCommand.Run(commandLineParameters);
+                    break;
+                case CommandLine.RunModeEnum.Hint:
+                    HintCommand.Run(commandLineParameters);
+                    break;
+                case CommandLine.RunModeEnum.CheckSequence:
+                case CommandLine.RunModeEnum.CheckSeeds:
+                    CheckCommand.Run(
+                        commandLineParameters.Count,
+                        commandLineParameters.OutputPath,
+                        commandLineParameters.Seed,
+                        commandLineParameters.Timeout,
+                        commandLineParameters.MaxNeighbors,
+                        commandLineParameters.SolvePathMode,
+                        commandLineParameters.DisabledOptimisations,
+                        commandLineParameters.Threads,
+                        commandLineParameters.Path,
+                        WasDefault(commandLineParameters, "--path"),
+                        WasDefault(commandLineParameters, "--output"));
+                    break;
+                case CommandLine.RunModeEnum.SeedPrint:
+                    SeedPrintCommand.Run(commandLineParameters.Seed!.Value, commandLineParameters.FullSeed);
+                    break;
+                case CommandLine.RunModeEnum.SeedExtract:
+                    SeedExtractCommand.Run(commandLineParameters.Path, commandLineParameters.OutputPath, WasDefault(commandLineParameters, "--path"), WasDefault(commandLineParameters, "--output"));
+                    break;
+                case CommandLine.RunModeEnum.SeedBoards:
+                    SeedBoardsCommand.Run(commandLineParameters.Path, commandLineParameters.OutputPath, commandLineParameters.Targets, WasDefault(commandLineParameters, "--path"), WasDefault(commandLineParameters, "--output"));
+                    break;
+                default:
+                    throw new ApplicationException("Unknown command mode");
+            }
+            return 0;
         }
         catch (Exception ex)
         {
             Console.WriteLine("Error:");
             Console.WriteLine(ex);
+            return 1;
         }
     }
 
-    private static void Hint(string path, TimeSpan? timeout, int[]? targets)
+    private static bool WasDefault(CommandLine.Parameters commandLineParameters, string optionName)
     {
-        string folder = Path.GetDirectoryName(path)!;
-        string file = Path.GetFileName(path);
-        FileSystemWatcher fsw = new(folder, file);
-
-        List<State>? states = null;
-        string previousMessage = "";
-
-        FswOnChanged(null, null);
-
-        fsw.Changed += FswOnChanged;
-        fsw.EnableRaisingEvents = true;
-        Console.ReadLine();
-
-
-        void FswOnChanged(object? sender, FileSystemEventArgs? e)
-        {
-            string? humanReadableState;
-            
-            try
-            {
-                humanReadableState = SaveReader.ReadSave(path);
-                if (humanReadableState == null)
-                {
-                    states = null;
-                    return;
-                }
-            }
-            catch (IOException) 
-            {
-                return;
-            }
-
-            var parsingResult = HumanReadableFormat.ParseState(humanReadableState);
-
-            State start = new(parsingResult.state);
-
-            if (states == null || !states.Contains(start))
-            {
-                int[]? targetCards = targets ?? parsingResult.targets;
-                List<State> result = Solver.Solve(start, parsingResult.story, targetCards, timeout);
-                if (result.Count == 0)
-                {
-                    Console.WriteLine("Solution not found");
-                    return;
-                }
-
-                states = result;
-            }
-
-            int stateIndex = states.FindIndex(x => x == start);
-            if (stateIndex < states.Count - 1)
-            {
-                var move = states[stateIndex + 1].LastCardMove!;
-                Print(Formatting.ShowCardMove(move.MovedCard, move.CardDestination));
-            }
-        }
-
-        void Print(string message)
-        {
-            if (message != previousMessage)
-            {
-                Console.WriteLine(message);
-                previousMessage = message;
-            }
-        }
-    }
-
-    private static void Solve(string path, TimeSpan? timeout, int[]? targets)
-    {
-        string? humanReadableState;
-        bool isSave = SaveReader.SniffSaveFile(path);
-        if (isSave)
-        {
-            humanReadableState = SaveReader.ReadSave(path);
-            if (humanReadableState == null)
-            {
-                Console.WriteLine("The save file does not have a deal");
-                return;
-            }
-        }
-        else
-        {
-            humanReadableState = File.ReadAllText(path);
-        }
-
-        var parsingResult = HumanReadableFormat.ParseState(humanReadableState);
-
-        Console.WriteLine(">Game state:");
-        string separator = new('-', humanReadableState.Split('\n', '\r').Max(x => x.Length));
-        Console.WriteLine(separator);
-        Console.Write(humanReadableState);
-        Console.WriteLine(separator);
-
-        State start = new(parsingResult.state);
-        int[]? targetCards = targets ?? parsingResult.targets; 
-        List<State> result = Solver.Solve(start, parsingResult.story, targetCards, timeout);
-
-        if (result.Count == 0)
-        {
-            Console.WriteLine("Solution not found");
-            return;
-        }
-
-        Console.WriteLine(">Solution:");
-        foreach (State s in result.Skip(1))
-        {
-            State.CardMove move = s.LastCardMove!;
-            Console.WriteLine(Formatting.ShowCardMove(move.MovedCard, move.CardDestination));
-        }
-        Console.WriteLine($">Total: {result.Count-1}");
+        return commandLineParameters.DefaultsUsed.Any(value => value.StartsWith(optionName + ":", StringComparison.Ordinal));
     }
 }

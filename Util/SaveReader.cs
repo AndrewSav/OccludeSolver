@@ -1,12 +1,13 @@
-﻿using System.Text;
-using System.Text.RegularExpressions;
-using HorrorSolitaire.Stores;
+﻿using HorrorSolitaire.Stores;
+using OccludeSolver.Format;
 using Sirenix.Serialization;
+using System.Text;
+using System.Text.RegularExpressions;
 using Tributary.Save.Data;
 
-namespace OccludeSolver;
+namespace OccludeSolver.Util;
 
-// Here we are using Occlude game dlls to parse the save file. This can be a mid-deal file as well as start of the deal.
+// Here we are using Occlude game dlls to parse the save file. This can be a mid-deal file as well as the start of the deal.
 // We chose to return parsed data in a custom human-readable format so that it's easy to mock up such data during debugging.
 // Here is what the parsing results of a start of the deal look like:
 // -----------------------------------------------
@@ -24,20 +25,25 @@ namespace OccludeSolver;
 // Foundation Hearts; High: kh, Low: ah, Final:
 // Foundation Spades; High: ks, Low: as, Final:
 // Targets: jc, jd, 6h, 3s
+// Ritual: stub-east
+// Next suit: diamonds
+// Purgatory used: yes
 // -----------------------------------------------
-// If this is a story mode, Purgatory line will always have a comma, even if there are no cards in one or both purgatories,
+// If this is story mode, the Purgatory line will always have a comma, even if there are no cards in one or both purgatories,
 // this is used as the story mode indicator
 
 internal static partial class SaveReader
 {
-    internal static string? ReadSave(string path)
+    internal static string? ReadSave(byte[] data, DynamicRitual? dynamicRitualOverride, out int? seed)
     {
-        SaveData saveData = SerializationUtility.DeserializeValue<SaveData>(File.ReadAllBytes(path), DataFormat.JSON);
+        SaveData saveData = SerializationUtility.DeserializeValue<SaveData>(data, DataFormat.JSON);
+        // The deal's seed is recorded by the round's first step. Hand-made saves may omit it.
+        seed = saveData.FetchAll<GameStep>()?.OfType<StartGameStep>().FirstOrDefault()?.Seed;
         List<CardStack> list = saveData.FetchAll<CardStack>();
         List<TableauStack> tableauList = [.. list.OfType<TableauStack>()];
         List<PurgatoryStack> purgatoryList = [.. list.OfType<PurgatoryStack>()];
         List<FoundationStack> foundationList = [.. list.OfType<FoundationStack>()];
-        Ritual? ritual = saveData.FetchAll<Ritual>().FirstOrDefault();
+        Ritual? ritual = saveData.FetchAll<Ritual>()?.FirstOrDefault();
 
         if (ritual == null)
         {
@@ -55,9 +61,58 @@ internal static partial class SaveReader
         GetTableaux(tableauList, sbState);
         GetPurgatories(purgatoryList, sbState);
         GetFoundations(foundationList, sbState);
-        GetTargetCards(ritual.TargetCards, sbState);
-
+        GetRitual(ritual, saveData.FetchAll<GameStep>() ?? [], purgatoryList, dynamicRitualOverride, sbState);
         return sbState.ToString();
+    }
+
+    private static void GetRitual(Ritual ritual, List<GameStep> steps, List<PurgatoryStack> slots,
+        DynamicRitual? dynamicRitualOverride, StringBuilder sbState)
+    {
+        DynamicRitual saveDynamicRitual = steps.OfType<StartGameStep>().Any(s => s.IsTutorial)
+            ? DynamicRitual.None
+            : (ritual.RitualArchetypeId, ritual.Cardinal) switch
+            {
+                ("the-magician", Cardinal.West) => DynamicRitual.MagicianWest,
+                ("the-coffin", Cardinal.West) => DynamicRitual.CoffinWest,
+                ("the-interchange", Cardinal.East) => DynamicRitual.StubEast,
+                _ => DynamicRitual.None,
+            };
+        DynamicRitual dynamicRitual = dynamicRitualOverride ?? saveDynamicRitual;
+        // When simulating a different dynamic ritual, the save's targets are not its choices.
+        List<string> targets = dynamicRitual == saveDynamicRitual || dynamicRitual == DynamicRitual.None ? [.. ritual.TargetCards] : [];
+        var transfers = steps.OfType<MoveCardGameStep>().ToList();
+        var visits = transfers.Where(m => slots.Any(slot => slot.Id == m.ToStackId));
+        DynamicRitualHistory history = new(dynamicRitual);
+        if (dynamicRitual == DynamicRitual.MagicianWest)
+        {
+            var undone = steps.OfType<UndoGameStep>().Select(step => step.UndoneMove).ToHashSet();
+            int count = 0;
+            foreach (var move in transfers.Where(move => !undone.Contains(move.IntId)))
+            {
+                // Also recover the choices when simulating this dynamic ritual on another save.
+                string suit = Formatting.SuitNames[count % 4];
+                if (move.ToStackId == $"FoundationStack_{suit}") RecordFirstChoice(move.CardId);
+                count++;
+            }
+            history = history with { NextSuit = count % 4 };
+        }
+        else if (dynamicRitual == DynamicRitual.CoffinWest)
+        {
+            // A visit sticks even if undone. Prefer the game's recorded choice.
+            foreach (var visit in visits) RecordFirstChoice(visit.CardId);
+        }
+        else if (dynamicRitual == DynamicRitual.StubEast)
+        {
+            history = history with { PurgatoryUsed = visits.Any() };
+        }
+        GetTargetCards(targets, sbState);
+        sbState.Append(history);
+
+        void RecordFirstChoice(string cardId)
+        {
+            string suit = cardId.Split('-')[^1];
+            if (!targets.Any(card => card.EndsWith(suit, StringComparison.Ordinal))) targets.Add(cardId);
+        }
     }
 
     private static bool CheckDealExistsInSave(List<TableauStack> tableauList)
@@ -169,10 +224,4 @@ internal static partial class SaveReader
 
     [GeneratedRegex(@"(?<rank>\w+)-of-(?<suit>\w+)")]
     private static partial Regex CardRegex();
-
-    internal static bool SniffSaveFile(string path)
-    {
-        byte[] data = File.ReadAllBytes(path);
-        return data is [0x7b, 0x0d, 0x0a, ..];
-    }
 }

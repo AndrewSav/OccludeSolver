@@ -241,3 +241,6 @@ ModelManifest.xml
 # FAKE - F# Make
 .fake/
 Tools/rh.ini
+
+# Transient differential-oracle sweep output (candidates + report; regenerated on demand)
+bench/diff-out/
